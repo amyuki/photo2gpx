@@ -8,6 +8,13 @@ Rebuild a GPX track from your photos: reads GPS and capture time, filters bad po
 
 ![Photo2GPX: drop photos, check the track on the map, save as GPX](docs/demo.gif)
 
+## What's new in 1.1
+
+- **Fly-over video**: turn your track into a vertical (9:16) video for social media. The camera flies along the track over 3D terrain, with the start and finish, the time, distance and altitude, an elevation profile and your photos along the way. Choose 15, 30 or 60 seconds; you can edit the title and subtitle. See [Fly-over video](#fly-over-video).
+- **Satellite imagery** with your own free API key from MapTiler, Mapbox, Esri ArcGIS or Azure Maps, or a custom tile URL. It is used in the video and as a base map in the map preview. See [Satellite imagery](#satellite-imagery).
+
+All changes are listed in the [release notes](../../releases).
+
 ## What is it for
 
 You came back from a walk, a hike or a trip with photos but no GPS recording. Your phone photos still know where and when they were taken. Photo2GPX reads that information and turns it into a GPX track you can import into map apps, Strava, gpx.studio and similar tools.
@@ -47,8 +54,13 @@ The app is not notarized by Apple, so macOS blocks it the first time. Open **Sys
 2. Optional: drop a reference route (`.gpx` or `.kml`) at the same time, for example a track downloaded from a route website. The photo positions are then snapped onto that route.
 3. Check the result on the map. Click any point to see the photo, and to exclude it, use it anyway, or remove it. **To check** in the list shows only the points that need a look.
 4. Click **Confirm and save GPX**.
+5. Optional: choose **File → Create fly-over video** to make a video of the track (see below).
 
 Ignored points are shown as hollow circles at the position the phone recorded. If one is actually right, click it and choose **Use anyway**.
+
+### Editing the GPX file
+
+Photo2GPX rebuilds the track and saves it; it does not edit GPX files. To trim the start or end, split or merge tracks, smooth a section, edit waypoints or check the elevation, open the saved file in [gpx.studio](https://gpx.studio/), a free online GPX editor that runs in your browser.
 
 ## Fly-over video
 
