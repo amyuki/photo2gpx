@@ -121,12 +121,60 @@
       </div>
     </div>
   </div>
+  <div id="vid" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="vidH">
+    <div class="modal-box vid-box">
+      <button class="modal-x" id="vidX" aria-label="Close">×</button>
+      <div class="vid-form">
+        <h2 id="vidH" data-i18n="vTitle"></h2>
+        <label class="fld"><span data-i18n="vFieldTitle"></span><input id="vidTitle" maxlength="80" spellcheck="false"></label>
+        <label class="fld"><span data-i18n="vFieldSub"></span><input id="vidSub" maxlength="80" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" id="vidPhotos"> <span id="vidPhotosLbl"></span></label>
+        <div class="muted vid-stops" id="vidStops"></div>
+        <div class="fld"><span data-i18n="vFieldLen"></span>
+          <div class="seg vid-len" id="vidLen"><button data-len="15"></button><button data-len="30"></button><button data-len="60"></button></div></div>
+        <div class="fld"><span data-i18n="vFieldImg"></span><div class="vid-img"><span id="vidImg"></span><button class="link" id="vidImgLink"></button></div></div>
+        <div class="muted vid-info" id="vidInfo"></div>
+        <div class="vid-bottom">
+          <div id="vidProgress" class="progress" hidden><div id="vidBar"></div></div>
+          <div id="vidMsg" class="upd-msg"></div>
+          <div class="row">
+            <button id="vidCancel" class="ghost"></button>
+            <button id="vidShow" hidden data-i18n="vShow"></button>
+            <button id="vidGo" class="primary" data-i18n="vGo"></button>
+          </div>
+        </div>
+      </div>
+      <div id="vidPreview" class="vid-preview"></div>
+    </div>
+    <div id="vidStage"></div>
+  </div>
+  <div id="img" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="imgH">
+    <div class="modal-box img-box">
+      <button class="modal-x" id="imgX" aria-label="Close">×</button>
+      <h2 id="imgH" data-i18n="imgTitle"></h2>
+      <p class="desc" data-i18n="imgIntro"></p>
+      <label class="fld"><span data-i18n="imgProvider"></span><select id="imgProv"></select></label>
+      <div class="fld" id="imgKeyRow"><label for="imgKey" data-i18n="imgKey"></label>
+        <div class="keyrow"><input id="imgKey" type="password" autocomplete="off" spellcheck="false"><button id="imgEye" class="ghost" data-i18n="imgShow"></button></div></div>
+      <label class="fld" id="imgUrlRow"><span data-i18n="imgUrl"></span><input id="imgUrl" placeholder="https://example.com/tiles/{z}/{x}/{y}.jpg" spellcheck="false"></label>
+      <label class="fld" id="imgAttrRow"><span data-i18n="imgAttr"></span><input id="imgAttr" spellcheck="false"></label>
+      <a href="#" id="imgSignup" data-i18n="imgSignup"></a>
+      <p class="note" data-i18n="imgNote"></p>
+      <div id="imgMsg" class="upd-msg"></div>
+      <div class="row">
+        <button id="imgTest" data-i18n="imgTest"></button>
+        <button id="imgCancel" class="ghost" data-i18n="cancel"></button>
+        <button id="imgSave" class="primary" data-i18n="save"></button>
+      </div>
+    </div>
+  </div>
   <div id="toast" hidden></div>
   <div id="busy" hidden><div class="spinner"></div><span data-i18n="busy"></span></div>
 </main>
 
 <script src="leaflet/leaflet.js"></script>
 <script src="i18n.js"></script>
+<script src="video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

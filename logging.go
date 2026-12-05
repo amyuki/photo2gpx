@@ -87,6 +87,14 @@ func redact(s string) string {
 	return s
 }
 
+// LogVideo records information about a video render (no coordinates).
+func (a *App) LogVideo(msg string) {
+	if len(msg) > 500 {
+		msg = msg[:500]
+	}
+	logger.Info("video render", "msg", msg)
+}
+
 // LogFrontend records an error reported by the web UI.
 func (a *App) LogFrontend(msg string) {
 	if len(msg) > 2000 {
@@ -138,18 +146,31 @@ func (a *App) OpenLogFolder() {
 		return
 	}
 	_ = os.MkdirAll(dir, 0o755)
-	var cmd *exec.Cmd
-	switch goruntime.GOOS {
-	case "windows":
-		cmd = exec.Command("explorer", dir)
-	case "darwin":
-		cmd = exec.Command("open", dir)
-	default:
-		cmd = exec.Command("xdg-open", dir)
-	}
-	if err := cmd.Start(); err != nil {
+	if err := openFolder(dir); err != nil {
 		logger.Error("open log folder", "err", err.Error())
 	}
+}
+
+// openFolder shows a folder in Explorer / Finder.
+func openFolder(dir string) error {
+	switch goruntime.GOOS {
+	case "windows":
+		return exec.Command("explorer", dir).Start()
+	case "darwin":
+		return exec.Command("open", dir).Start()
+	}
+	return exec.Command("xdg-open", dir).Start()
+}
+
+// revealFile shows a file selected in Explorer / Finder.
+func revealFile(path string) error {
+	switch goruntime.GOOS {
+	case "windows":
+		return exec.Command("explorer", "/select,", path).Start()
+	case "darwin":
+		return exec.Command("open", "-R", path).Start()
+	}
+	return openFolder(filepath.Dir(path))
 }
 
 // ReportProblem opens the "new issue" page of the repository.

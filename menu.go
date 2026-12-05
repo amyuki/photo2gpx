@@ -56,17 +56,17 @@ func (a *App) OpenURL(url string) {
 }
 
 var menuStrings = map[string]map[string]string{
-	"zh-Hant": {"file": "檔案", "photos": "選擇相片…", "route": "選擇參考路綫…", "save": "保存 GPX…", "clear": "清除", "exit": "結束",
-		"settings": "設定", "language": "語言", "autoUpdate": "啟動時自動檢查更新",
+	"zh-Hant": {"file": "檔案", "photos": "選擇相片…", "route": "選擇參考路綫…", "save": "保存 GPX…", "video": "製作 3D 路綫影片…", "clear": "清除", "exit": "結束",
+		"settings": "設定", "language": "語言", "autoUpdate": "啟動時自動檢查更新", "imagery": "衛星地圖…",
 		"help": "說明", "checkUpdate": "檢查更新…", "report": "回報問題…", "copyDiag": "複製診斷資訊", "openLogs": "打開日誌資料夾", "donate": "打賞", "about": "關於相片轉 GPX"},
-	"zh-Hans": {"file": "文件", "photos": "选择照片…", "route": "选择参考路线…", "save": "保存 GPX…", "clear": "清除", "exit": "退出",
-		"settings": "设置", "language": "语言", "autoUpdate": "启动时自动检查更新",
+	"zh-Hans": {"file": "文件", "photos": "选择照片…", "route": "选择参考路线…", "save": "保存 GPX…", "video": "制作 3D 路线视频…", "clear": "清除", "exit": "退出",
+		"settings": "设置", "language": "语言", "autoUpdate": "启动时自动检查更新", "imagery": "卫星地图…",
 		"help": "帮助", "checkUpdate": "检查更新…", "report": "反馈问题…", "copyDiag": "复制诊断信息", "openLogs": "打开日志文件夹", "donate": "打赏", "about": "关于照片转 GPX"},
-	"en": {"file": "File", "photos": "Choose photos…", "route": "Choose reference route…", "save": "Save GPX…", "clear": "Clear", "exit": "Exit",
-		"settings": "Settings", "language": "Language", "autoUpdate": "Check for updates at start-up",
+	"en": {"file": "File", "photos": "Choose photos…", "route": "Choose reference route…", "save": "Save GPX…", "video": "Create fly-over video…", "clear": "Clear", "exit": "Exit",
+		"settings": "Settings", "language": "Language", "autoUpdate": "Check for updates at start-up", "imagery": "Satellite imagery…",
 		"help": "Help", "checkUpdate": "Check for updates…", "report": "Report a problem…", "copyDiag": "Copy diagnostic info", "openLogs": "Open log folder", "donate": "Donate", "about": "About Photos to GPX"},
-	"fr": {"file": "Fichier", "photos": "Choisir des photos…", "route": "Choisir une trace de référence…", "save": "Enregistrer le GPX…", "clear": "Effacer", "exit": "Quitter",
-		"settings": "Réglages", "language": "Langue", "autoUpdate": "Rechercher les mises à jour au démarrage",
+	"fr": {"file": "Fichier", "photos": "Choisir des photos…", "route": "Choisir une trace de référence…", "save": "Enregistrer le GPX…", "video": "Créer une vidéo de survol…", "clear": "Effacer", "exit": "Quitter",
+		"settings": "Réglages", "language": "Langue", "autoUpdate": "Rechercher les mises à jour au démarrage", "imagery": "Imagerie satellite…",
 		"help": "Aide", "checkUpdate": "Rechercher les mises à jour…", "report": "Signaler un problème…", "copyDiag": "Copier les infos de diagnostic", "openLogs": "Ouvrir le dossier des journaux", "donate": "Faire un don", "about": "À propos de Photos vers GPX"},
 }
 
@@ -96,6 +96,7 @@ func (a *App) buildMenu(lang string) *menu.Menu {
 	a.menuItems["route"] = file.AddText("route", keys.CmdOrCtrl("r"), emit("route"))
 	file.AddSeparator()
 	a.menuItems["save"] = file.AddText("save", keys.CmdOrCtrl("s"), emit("save"))
+	a.menuItems["video"] = file.AddText("video", keys.CmdOrCtrl("e"), emit("video"))
 	a.menuItems["clear"] = file.AddText("clear", nil, emit("clear"))
 	if goruntime.GOOS != "darwin" { // macOS has Quit in the app menu
 		file.AddSeparator()
@@ -116,6 +117,7 @@ func (a *App) buildMenu(lang string) *menu.Menu {
 			go a.SetLanguage(code)
 		})
 	}
+	a.menuItems["imagery"] = settings.AddText("imagery", nil, emit("imagery"))
 	settings.AddSeparator()
 	a.menuItems["autoUpdate"] = settings.AddCheckbox("autoUpdate", a.cfg.AutoUpdate, nil, func(cd *menu.CallbackData) {
 		go a.setAutoUpdate(cd.MenuItem.Checked)

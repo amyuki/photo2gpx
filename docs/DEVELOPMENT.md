@@ -20,8 +20,12 @@ The frontend is plain HTML / CSS / JavaScript in `frontend/dist` (no build step,
 | `config.go` | User settings (`config.json`) |
 | `update.go` | Update check and self-update from GitHub Releases |
 | `logging.go` | Local application log and the "Copy diagnostic info" text |
-| `tiles.go` | Map tiles downloaded and cached by the Go side |
-| `frontend/dist/` | UI: `index.html`, `app.js`, `style.css`, `i18n.js` (translations), Leaflet |
+| `tiles.go` | Map, satellite and terrain tiles downloaded and cached by the Go side (`/tiles/{topo,osm,sat,dem}/z/x/y`) |
+| `imagery.go` | Satellite imagery services and the user's API key (Settings → Satellite imagery) |
+| `dem.go` | Ground elevation from the Terrarium terrain tiles |
+| `video.go` | Data for the 3D video and writing the MP4 file |
+| `frontend/dist/` | UI: `index.html`, `app.js`, `style.css`, `i18n.js` (translations), `video.js` (3D video), Leaflet |
+| `frontend/dist/vendor/` | MapLibre GL JS and mp4-muxer, loaded only when the 3D video dialog opens |
 | `build/` | Icons and macOS `Info.plist` template |
 | `devserver.go` | Browser preview of the UI (build tag `dev`) |
 
@@ -63,6 +67,14 @@ go test -tags webkit2_41 ./...       # everything, on Linux
 ```
 
 `core/testdata/` is not in the repository (it contains personal GPS data). Tests that need it are skipped when it is missing.
+
+## 3D video
+
+`frontend/dist/video.js` renders the video in the web view, frame by frame: MapLibre GL draws the imagery on the terrain (Terrarium tiles from the AWS Terrain Tiles dataset) at 540×960 CSS px with pixel ratio 2, the overlays (title, stats, profile, start / finish pins, photo cards) are drawn on a 1080×1920 2D canvas, WebCodecs encodes H.264 and mp4-muxer writes the MP4. The software encoder is preferred: hardware encoders (Windows Media Foundation in particular) ignored the requested bitrate in testing and produced blocky video (keyframes of ~36 KB at 1080×1920). The chosen encoder and the resulting bitrate are written to the log. The finished file is sent to Go in base64 chunks (`VideoWrite`, `VideoFinish`).
+
+API keys never reach the web page: the page asks for `/tiles/sat/…` and `tiles.go` adds the key. Google Maps is not offered as an imagery service because its terms forbid using its imagery for 3D terrain and derived content.
+
+To update the vendored libraries, replace the files in `frontend/dist/vendor/` with the UMD builds from npm (`maplibre-gl/dist/maplibre-gl.js` and `.css`, `mp4-muxer/build/mp4-muxer.js`) and update `vendor/README.txt`. MapLibre 6 is ESM-only; stay on 5.x or load it as a module.
 
 ## Logging
 

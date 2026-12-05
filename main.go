@@ -26,7 +26,7 @@ func main() {
 		MinHeight: 600,
 		AssetServer: &assetserver.Options{
 			Assets:  assets,
-			Handler: newTileHandler(),
+			Handler: app.tiles,
 		},
 		Menu:      app.buildMenu(app.lang),
 		OnStartup: app.startup,

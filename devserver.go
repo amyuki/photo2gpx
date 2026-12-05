@@ -35,7 +35,7 @@ func main() {
 		devLoadFixture(app, r.URL.Query().Get("dir"))
 		w.Write([]byte("ok"))
 	})
-	http.Handle("/tiles/", newTileHandler())
+	http.Handle("/tiles/", app.tiles)
 	fs := http.FileServer(http.Dir("frontend/dist"))
 	http.HandleFunc("/rpc/", func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/rpc/")

@@ -37,6 +37,9 @@ type App struct {
 	cfg       Config
 	updating  bool
 	lastList  []*core.Photo
+	tiles     *tileHandler
+	sat       *tileSource // satellite imagery source, nil when not configured
+	video     map[string]*videoFile
 }
 
 func NewApp() *App {
@@ -45,7 +48,10 @@ func NewApp() *App {
 	if _, ok := goStrings[lang]; !ok {
 		lang = "en"
 	}
-	return &App{photos: map[string]*core.Photo{}, ov: map[string]core.Override{}, dir: "auto", thumbs: map[string]string{}, lang: lang, cfg: cfg}
+	a := &App{photos: map[string]*core.Photo{}, ov: map[string]core.Override{}, dir: "auto", thumbs: map[string]string{}, lang: lang, cfg: cfg,
+		sat: cfg.Imagery.source(), video: map[string]*videoFile{}}
+	a.tiles = newTileHandler(a.satSource)
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -413,10 +419,10 @@ func (a *App) Save(waypoints bool) SaveResult {
 // ---- language ------------------------------------------------------------------
 
 var goStrings = map[string]map[string]string{
-	"zh-Hant": {"title": "相片轉 GPX", "dlgPhotos": "選擇相片", "fltPhotos": "相片與參考路綫", "dlgRoute": "選擇參考路綫", "dlgSave": "保存 GPX", "defaultName": "相片軌跡"},
-	"zh-Hans": {"title": "照片转 GPX", "dlgPhotos": "选择照片", "fltPhotos": "照片与参考路线", "dlgRoute": "选择参考路线", "dlgSave": "保存 GPX", "defaultName": "照片轨迹"},
-	"en":      {"title": "Photos to GPX", "dlgPhotos": "Choose photos", "fltPhotos": "Photos and reference routes", "dlgRoute": "Choose a reference route", "dlgSave": "Save GPX", "defaultName": "photo track"},
-	"fr":      {"title": "Photos vers GPX", "dlgPhotos": "Choisir des photos", "fltPhotos": "Photos et traces de référence", "dlgRoute": "Choisir une trace de référence", "dlgSave": "Enregistrer le GPX", "defaultName": "trace photos"},
+	"zh-Hant": {"title": "相片轉 GPX", "dlgPhotos": "選擇相片", "fltPhotos": "相片與參考路綫", "dlgRoute": "選擇參考路綫", "dlgSave": "保存 GPX", "defaultName": "相片軌跡", "dlgVideo": "保存 3D 影片"},
+	"zh-Hans": {"title": "照片转 GPX", "dlgPhotos": "选择照片", "fltPhotos": "照片与参考路线", "dlgRoute": "选择参考路线", "dlgSave": "保存 GPX", "defaultName": "照片轨迹", "dlgVideo": "保存 3D 视频"},
+	"en":      {"title": "Photos to GPX", "dlgPhotos": "Choose photos", "fltPhotos": "Photos and reference routes", "dlgRoute": "Choose a reference route", "dlgSave": "Save GPX", "defaultName": "photo track", "dlgVideo": "Save 3D video"},
+	"fr":      {"title": "Photos vers GPX", "dlgPhotos": "Choisir des photos", "fltPhotos": "Photos et traces de référence", "dlgRoute": "Choisir une trace de référence", "dlgSave": "Enregistrer le GPX", "defaultName": "trace photos", "dlgVideo": "Enregistrer la vidéo 3D"},
 }
 
 func (a *App) tr(key string) string {

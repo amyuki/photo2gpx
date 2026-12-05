@@ -22,7 +22,8 @@ You came back from a walk, a hike or a trip with photos but no GPS recording. Yo
 - **Snaps to a reference route**, with automatic detection of the walking direction. Turning back along the route is supported.
 - **Camera photos without GPS** are placed on the track by capture time, so they can be added as photo waypoints.
 - **Time zones** are read from the photos, so phone and camera photos line up.
-- **Map preview** on OpenTopoMap or OpenStreetMap, with a thumbnail of each photo.
+- **Map preview** on OpenTopoMap or OpenStreetMap (or satellite imagery, see below), with a thumbnail of each photo.
+- **Fly-over video**: a vertical 3D fly-over of your track on 3D terrain, ready to share on social media, with your photos along the way.
 - **Checks for updates** and updates itself.
 - **Languages**: English, Français, 繁體中文, 简体中文.
 
@@ -49,14 +50,43 @@ The app is not notarized by Apple, so macOS blocks it the first time. Open **Sys
 
 Ignored points are shown as hollow circles at the position the phone recorded. If one is actually right, click it and choose **Use anyway**.
 
+## Fly-over video
+
+Choose **File → Create fly-over video** (Ctrl+E / ⌘E) once the track is ready.
+
+- Edit the **title** and **subtitle** shown at the start and the end of the video. The title starts as the name of the reference route, the subtitle as the date.
+- Choose whether to **show the photos**. The video pauses at stops along the track and shows the photos taken there.
+- Choose the **length**: 15, 30 or 60 seconds. The stops and photos are adjusted to the length: first as many stops as the time allows, one photo each, then more photos per stop (up to 3). In a short video, photos taken close together are grouped and the "+N" shows how many more there are.
+- Click **Create and save video**, choose where to save it, and wait. The video is made on your computer; this takes from under a minute to a few minutes depending on the graphics card.
+
+The result is an MP4 file, 1080×1920 (9:16), 30 frames per second, about 16 Mbit/s, with no sound: social media apps let you add music when you post it. The video shows the start and finish, the track being drawn, the time, distance and altitude, an elevation profile, and the photos.
+
+The terrain comes from the free AWS Terrain Tiles. The base map is OpenTopoMap, or satellite imagery if you set it up (next section).
+
+### Satellite imagery
+
+Photo2GPX does not include a satellite imagery key. To use satellite imagery in the video and in the map preview, create a free account with one of these services, copy your API key, and enter it in **Settings → Satellite imagery**:
+
+| Service | Where to get a key |
+|---|---|
+| MapTiler | [cloud.maptiler.com](https://cloud.maptiler.com/account/keys/) |
+| Mapbox | [account.mapbox.com](https://account.mapbox.com/access-tokens/) |
+| Esri ArcGIS | [location.arcgis.com](https://location.arcgis.com/sign-up/) |
+| Azure Maps (Microsoft) | [Azure portal](https://learn.microsoft.com/azure/azure-maps/quick-demo-map-app) |
+
+You can also enter a **custom tile URL** with `{z}`, `{x}` and `{y}` (or `{-y}` for TMS) and its attribution.
+
+**Test** downloads one tile to check the key. The key is stored only in the settings file on your computer and is sent only to the service you chose. Follow your service's terms and usage limits. Google Maps is not offered: its terms do not allow its imagery to be used on 3D terrain or in videos.
+
 ## Settings and updates
 
 - **Settings → Language** switches the language. The first time, the app follows your system language.
+- **Settings → Satellite imagery** sets up satellite imagery (see above).
 - **Settings → Check for updates at start-up** can be turned off. **Help → Check for updates** checks at any time.
 - When an update is available, the app shows what's new. **Update now** downloads it, checks that the file is intact, replaces the program and restarts.
 - Settings are stored in `%AppData%\Photo2GPX` on Windows and `~/Library/Application Support/Photo2GPX` on macOS.
 
-The app connects to the internet only to download map tiles from OpenTopoMap / OpenStreetMap (cached for 14 days; like any online map, the tile servers see which area is displayed) and to check for updates on GitHub. Your photos, their positions and your tracks are never uploaded.
+The app connects to the internet only to download map tiles from OpenTopoMap / OpenStreetMap (cached for 14 days), terrain tiles from AWS Terrain Tiles and, if you set it up, satellite imagery from your chosen service (like any online map, these servers see which area is displayed), and to check for updates on GitHub. Your photos, their positions, your tracks and your videos are never uploaded.
 
 ## Troubleshooting and feature requests
 
@@ -102,6 +132,7 @@ Photo2GPX is free software, released under the [GNU General Public License v3.0]
 ## Credits
 
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, map style © [OpenTopoMap](https://opentopomap.org) (CC-BY-SA).
-- Built with [Wails](https://wails.io) (MIT) and [Leaflet](https://leafletjs.com) (BSD-2-Clause, see `frontend/dist/leaflet/LICENSE`).
+- Terrain: [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) (Mapzen; sources include SRTM, EU-DEM, USGS and others).
+- Built with [Wails](https://wails.io) (MIT), [Leaflet](https://leafletjs.com) (BSD-2-Clause, see `frontend/dist/leaflet/LICENSE`), [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause) and [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT); licenses in `frontend/dist/vendor/`.
 
 © 2026 Yuki Cheung · [szeching.com](https://szeching.com)

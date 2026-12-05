@@ -40,6 +40,9 @@
     if (view) renderPanel(view);
     if (!$("about").hidden) showAbout();
     if (!$("upd").hidden && updInfo) showUpdate(updInfo, updAuto);
+    if (imgSettings) fillProviders();
+    if (!$("img").hidden) imgFields();
+    video.relabel();
   }
   function setLang(l) {
     if (!window.I18N[l] || l === lang) return;
@@ -58,7 +61,7 @@
     topo: L.tileLayer("/tiles/topo/{z}/{x}/{y}", { maxZoom: 17, attribution: "© OpenStreetMap contributors, SRTM | © OpenTopoMap (CC-BY-SA)" }),
     osm: L.tileLayer("/tiles/osm/{z}/{x}/{y}", { maxZoom: 19, attribution: "© OpenStreetMap contributors" }),
   };
-  const LAYER_KEY = { topo: "layerTopo", osm: "layerOsm" };
+  const LAYER_KEY = { topo: "layerTopo", osm: "layerOsm", sat: "layerSat" };
   let base = store.get("basemap2");
   if (!layers[base]) base = "topo";
   layers[base].addTo(map);
@@ -328,7 +331,12 @@
   $("aboutClose").onclick = hideAbout;
   $("aboutX").onclick = hideAbout;
   $("about").onclick = (e) => { if (e.target === $("about")) hideAbout(); };
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { hideAbout(); if (!updBusy) hideUpdate(); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("img").hidden) { hideImagery(); return; }
+    if (video.isOpen()) { $("vidCancel").click(); return; }
+    hideAbout(); if (!updBusy) hideUpdate();
+  });
   $("aboutSite").onclick = (e) => { e.preventDefault(); if (info) openURL(info.website); };
   $("aboutDonate").onclick = async () => { if (!info) info = await api("Info"); openURL(info.donate); };
 
@@ -379,12 +387,123 @@
     $("updMsg").textContent = t("updDownloading", { pct });
   }
 
+  // ---- satellite imagery setting ---------------------------------------------------------
+  let imgSettings = null;
+  const PROVIDERS = ["", "maptiler", "mapbox", "esri", "azure", "custom"];
+  function fillProviders() {
+    const sel = $("imgProv"), cur = sel.value;
+    sel.innerHTML = "";
+    PROVIDERS.forEach((id) => {
+      const o = document.createElement("option");
+      o.value = id; o.textContent = t("prov_" + (id || "none"));
+      sel.appendChild(o);
+    });
+    sel.value = cur;
+  }
+  function imgMsg(text, cls) { const m = $("imgMsg"); m.textContent = text || ""; m.className = "upd-msg" + (cls ? " " + cls : ""); }
+  function imgFields() {
+    const id = $("imgProv").value;
+    $("imgKeyRow").hidden = !id || id === "custom";
+    $("imgUrlRow").hidden = $("imgAttrRow").hidden = id !== "custom";
+    const p = (imgSettings.providers || []).find((x) => x.id === id);
+    $("imgSignup").hidden = !p;
+    $("imgTest").disabled = !id;
+    $("imgSave").textContent = t("save");
+    $("imgSave").dataset.force = "";
+  }
+  function imgValue() {
+    return { provider: $("imgProv").value, key: $("imgKey").value, url: $("imgUrl").value, attribution: $("imgAttr").value, tileSize: 0 };
+  }
+  async function openImagery() {
+    imgSettings = await api("GetImagery");
+    fillProviders();
+    const c = imgSettings.current || {};
+    $("imgProv").value = PROVIDERS.includes(c.provider) ? c.provider : "";
+    $("imgKey").value = c.key || ""; $("imgKey").type = "password"; $("imgEye").textContent = t("imgShow");
+    $("imgUrl").value = c.url || ""; $("imgAttr").value = c.attribution || "";
+    imgMsg("");
+    imgFields();
+    $("img").hidden = false;
+  }
+  function hideImagery() { $("img").hidden = true; }
+  function testText(r) {
+    if (r.ok) return t("imgOK", { size: r.tileSize });
+    return t("imgErr_" + r.code, { detail: r.detail || "" });
+  }
+  $("imgProv").onchange = () => { imgFields(); imgMsg(""); };
+  ["imgKey", "imgUrl"].forEach((id) => ($(id).oninput = () => { $("imgSave").textContent = t("save"); $("imgSave").dataset.force = ""; }));
+  $("imgEye").onclick = () => {
+    const show = $("imgKey").type === "password";
+    $("imgKey").type = show ? "text" : "password";
+    $("imgEye").textContent = show ? t("imgHide") : t("imgShow");
+  };
+  $("imgSignup").onclick = (e) => {
+    e.preventDefault();
+    const p = (imgSettings.providers || []).find((x) => x.id === $("imgProv").value);
+    if (p) openURL(p.signup);
+  };
+  $("imgTest").onclick = async () => {
+    imgMsg(t("imgTesting"));
+    const r = await api("TestImagery", imgValue());
+    imgMsg(testText(r), r.ok ? "ok" : "err");
+  };
+  $("imgSave").onclick = async () => {
+    const v = imgValue();
+    if (v.provider && !$("imgSave").dataset.force) {
+      imgMsg(t("imgTesting"));
+      const r = await api("TestImagery", v);
+      if (!r.ok) {
+        imgMsg(testText(r), "err");
+        if (r.code !== "noKey" && r.code !== "badURL") { $("imgSave").textContent = t("imgSaveAnyway"); $("imgSave").dataset.force = "1"; }
+        return;
+      }
+      v.tileSize = r.tileSize;
+    }
+    const err = await api("SaveImagery", v);
+    if (err) { imgMsg(t("imgErr_" + err), "err"); return; }
+    hideImagery();
+    toast(v.provider ? t("imgSaved", { p: t("prov_" + v.provider) }) : t("imgSavedNone"));
+    refreshSatLayer();
+    video.imageryChanged();
+  };
+  $("imgCancel").onclick = hideImagery;
+  $("imgX").onclick = hideImagery;
+
+  // satellite layer in the map preview, when a service is set up
+  async function refreshSatLayer() {
+    let info;
+    try { info = await api("ImageryInfo"); } catch (e) { return; }
+    const wasOn = layers.sat && map.hasLayer(layers.sat);
+    if (layers.sat) { map.removeLayer(layers.sat); delete layers.sat; }
+    if (info.satellite) {
+      const big = info.tileSize === 512;
+      layers.sat = L.tileLayer(info.tileURL, { maxZoom: 19, maxNativeZoom: info.maxZoom, tileSize: big ? 512 : 256, zoomOffset: big ? -1 : 0, attribution: info.attribution });
+      if (wasOn || store.get("basemap2") === "sat") {
+        Object.keys(layers).forEach((k) => k !== "sat" && map.removeLayer(layers[k]));
+        layers.sat.addTo(map);
+      }
+    } else if (wasOn) {
+      layers.topo.addTo(map);
+    }
+    buildLayerControl();
+  }
+
+  // ---- 3D video -------------------------------------------------------------------------
+  const video = window.P2GVideo({ api, t, lang: () => lang, toast, openImagery });
+  function openVideo() {
+    if (!view || !view.ready) { toast(t("w_noTrack")); return; }
+    map.closePopup();
+    video.open();
+  }
+
   function onMenu(action) {
     switch (action) {
       case "photos": $("btnPhotos").click(); break;
       case "route": $("btnRoute").click(); break;
       case "save": if (!$("btnSave").disabled) $("btnSave").click(); break;
       case "clear": $("btnClear").click(); break;
+      case "video": openVideo(); break;
+      case "imagery": openImagery(); break;
       case "about": showAbout(); break;
       case "checkUpdate": checkUpdate(true); break;
       case "copyDiag":
@@ -411,6 +530,7 @@
       else api("SetLanguage", lang);
     } catch (e) {}
     render(await api("State"));
+    refreshSatLayer();
     setTimeout(() => checkUpdate(false).catch(() => {}), 1500);
   }
   if (window.go) start();
