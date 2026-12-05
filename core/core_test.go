@@ -101,8 +101,18 @@ func TestFitWithRoute(t *testing.T) {
 	if !r.Reversed {
 		t.Error("expected the route to be followed against the file order")
 	}
-	if r.DistM < 4800 || r.DistM > 5800 {
-		t.Errorf("unexpected distance %.0f", r.DistM)
+	// the track covers the whole reference route (the walk itself was ~5.3 km;
+	// the rest of the loop is added after the last photo with estimated times)
+	if r.DistM < rt.LengthM()-50 {
+		t.Errorf("track should cover the whole route: %.0f m of %.0f m", r.DistM, rt.LengthM())
+	}
+	a, b := rt.Pts[len(rt.Pts)-1], rt.Pts[0] // reversed: the walk starts at the file's last point
+	f, l := r.Track[0], r.Track[len(r.Track)-1]
+	if d1, d2 := HaversineM(f.Lat, f.Lon, a.Lat, a.Lon), HaversineM(l.Lat, l.Lon, b.Lat, b.Lon); d1 > 20 || d2 > 20 {
+		t.Errorf("track should start and end at the route ends: %.0f m / %.0f m away", d1, d2)
+	}
+	if !r.Start.Before(r.Track[1].Time) || r.End.Before(r.Track[len(r.Track)-2].Time) {
+		t.Error("track times must increase")
 	}
 	if count[StCached] < 15 {
 		t.Errorf("expected cached fixes to be detected, got %d", count[StCached])

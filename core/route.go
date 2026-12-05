@@ -242,3 +242,12 @@ func HaversineM(lat1, lon1, lat2, lon2 float64) float64 {
 	a := math.Sin(dlat/2)*math.Sin(dlat/2) + math.Cos(lat1*r)*math.Cos(lat2*r)*math.Sin(dlon/2)*math.Sin(dlon/2)
 	return 2 * R * math.Asin(math.Min(1, math.Sqrt(a)))
 }
+
+// LengthM returns the length of the route in metres.
+func (r *Route) LengthM() float64 {
+	d := 0.0
+	for i := 1; i < len(r.Pts); i++ {
+		d += HaversineM(r.Pts[i-1].Lat, r.Pts[i-1].Lon, r.Pts[i].Lat, r.Pts[i].Lon)
+	}
+	return d
+}

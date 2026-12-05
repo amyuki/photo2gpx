@@ -190,6 +190,10 @@ window.P2GVideo = function (ctx) {
     return stops;
   }
 
+  // Camera tilt during the flight, and the space above the current position
+  // (CSS px) so more of the way ahead is in view. Overview tilt at both ends.
+  const PITCH = 52, PAD = 180, PITCH_OVERVIEW = 42;
+
   // camera and state for frame f
   function frameState(f) {
     const P = plan;
@@ -199,7 +203,7 @@ window.P2GVideo = function (ctx) {
       let b = bearingAt(s);
       if (lastBearing !== null) b = lastBearing + angDiff(lastBearing, b) * 0.08;
       lastBearing = b;
-      return { center: [p.lon, p.lat], zoom: P.zoom, pitch: 52, bearing: b, padding: { top: 180, bottom: 0, left: 0, right: 0 } };
+      return { center: [p.lon, p.lat], zoom: P.zoom, pitch: PITCH, bearing: b, padding: { top: PAD, bottom: 0, left: 0, right: 0 } };
     };
     if (f < P.fIntro) {
       const u = f / P.fIntro;
@@ -210,8 +214,8 @@ window.P2GVideo = function (ctx) {
       const ob = -12 + 12 * clamp(u / 0.3, 0, 1); // slow turn while the title shows
       cam = {
         center: [lerp(P.overview.center[0], start.lon, e), lerp(P.overview.center[1], start.lat, e)],
-        zoom: lerp(P.overview.zoom, P.zoom, e), pitch: lerp(42, 52, e),
-        bearing: lerp(ob, b0, e), padding: { top: lerp(0, 180, e), bottom: 0, left: 0, right: 0 },
+        zoom: lerp(P.overview.zoom, P.zoom, e), pitch: lerp(PITCH_OVERVIEW, PITCH, e),
+        bearing: lerp(ob, b0, e), padding: { top: lerp(0, PAD, e), bottom: 0, left: 0, right: 0 },
       };
       lastBearing = cam.bearing;
     } else {
@@ -224,8 +228,8 @@ window.P2GVideo = function (ctx) {
         const E = P.endCam;
         cam = {
           center: [lerp(E.center[0], P.overview.center[0], e), lerp(E.center[1], P.overview.center[1], e)],
-          zoom: lerp(E.zoom, P.overview.zoom, e), pitch: lerp(52, 42, e),
-          bearing: E.bearing + angDiff(E.bearing, 0) * e, padding: { top: lerp(180, 0, e), bottom: 0, left: 0, right: 0 },
+          zoom: lerp(E.zoom, P.overview.zoom, e), pitch: lerp(PITCH, PITCH_OVERVIEW, e),
+          bearing: E.bearing + angDiff(E.bearing, 0) * e, padding: { top: lerp(PAD, 0, e), bottom: 0, left: 0, right: 0 },
         };
         titleO = clamp((u - 0.45) / 0.55, 0, 1);
       } else {
@@ -265,8 +269,8 @@ window.P2GVideo = function (ctx) {
           pho: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         },
         layers: [
-          // shown only where a map tile is missing (instead of black)
-          { id: "bg", type: "background", paint: { "background-color": "#6e7d64" } },
+          // shown only where a map tile is missing (see BGCOLOR)
+          { id: "bg", type: "background", paint: { "background-color": BGCOLOR } },
           { id: "base", type: "raster", source: "base", paint: Object.assign({ "raster-fade-duration": 0 }, im.satellite ? { "raster-saturation": 0.1, "raster-contrast": 0.08 } : {}) },
           { id: "full", type: "line", source: "full", paint: { "line-color": "#ffffff", "line-width": 4, "line-opacity": 0.6 }, layout: { "line-cap": "round", "line-join": "round" } },
           { id: "progc", type: "line", source: "prog", paint: { "line-color": "#ffffff", "line-width": 10 }, layout: { "line-cap": "round", "line-join": "round" } },
@@ -275,7 +279,8 @@ window.P2GVideo = function (ctx) {
           { id: "pos", type: "circle", source: "pos", paint: { "circle-radius": 10, "circle-color": ORANGE, "circle-stroke-color": "#fff", "circle-stroke-width": 4 } },
         ],
         terrain: { source: "dem", exaggeration: 1.3 },
-        sky: { "sky-color": "#7fb3e6", "horizon-color": "#d8e8f5", "fog-color": "#e3ecf3", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.6, "atmosphere-blend": 0.8 },
+        // no MapLibre sky: it came out black on some graphics cards. The area
+        // above the terrain stays transparent and compose() paints the sky.
       },
       center: [tr[0].lon, tr[0].lat], zoom: 12, pitch: 45,
     });
@@ -303,8 +308,8 @@ window.P2GVideo = function (ctx) {
       const fin = () => { if (!done) { done = true; clearInterval(poll); requestAnimationFrame(() => res()); } };
       map.once("idle", fin);
       // "idle" may not come if nothing changes; tiles loaded is just as good
-      const poll = setInterval(() => { if (map.loaded() && map.areTilesLoaded()) fin(); else map.triggerRepaint(); }, 250);
-      setTimeout(fin, timeout);
+      const poll = setInterval(() => { if (map.loaded() && map.areTilesLoaded()) fin(); else map.triggerRepaint(); }, 100);
+      setTimeout(() => { if (!done) idleTimeouts++; fin(); }, timeout);
       map.triggerRepaint();
     });
   }
@@ -324,20 +329,108 @@ window.P2GVideo = function (ctx) {
       await waitIdle(30000);
     }
     if (failed.size) { tilesMissing += failed.size; failed.clear(); }
+    // "idle" can come before the terrain and imagery of the new view are
+    // drawn (on a fast graphics card it comes after ~12 ms): look at the
+    // picture itself and wait until no part of the map is missing.
+    const t0 = performance.now(), limit = holesLeft > 5 ? 1500 : 8000;
+    let first = null, repaints = 0;
+    for (;;) {
+      const h = holes();
+      if (h.tr + h.bg <= 3) break;
+      if (!first) first = Object.assign(h, mapState());
+      if (performance.now() - t0 > limit) { holesLeft++; break; }
+      // MapLibre recomputes which imagery tiles are needed only when its
+      // sources are marked dirty (camera moves, new data). The terrain under
+      // the camera can still change after that, leaving parts of the view
+      // without tiles while it reports everything loaded. Ask it to
+      // recompute (internal flag) and draw again.
+      map._sourcesDirty = true;
+      map.triggerRepaint();
+      repaints++;
+      await sleep(25);
+    }
+    // diagnostics: what MapLibre reported when the picture still had gaps
+    if (first && perf.log) {
+      diag.frames++;
+      diag.repaints += repaints;
+      const h = holes();
+      if (h.tr + h.bg > 3 && diag.logged < 5) { // log only gaps that could not be fixed
+        diag.logged++;
+        api("LogVideo", `gap at idle: transparent ${first.tr} background ${first.bg}; ${first.state}; fixed after ${repaints} repaints / ${Math.round(performance.now() - t0)} ms` +
+          (h.tr + h.bg > 3 ? ` (NOT fixed: transparent ${h.tr} background ${h.bg})` : "") + `; gl error ${glError()}`);
+      }
+    }
   }
+  const diag = { frames: 0, repaints: 0, logged: 0 };
+  // tile states as MapLibre sees them (internal fields, for diagnostics only)
+  function mapState() {
+    try {
+      const c0 = map.getCenter(), tf = map.transform;
+      const parts = [`camera ${c0.lng.toFixed(4)},${c0.lat.toFixed(4)} z${map.getZoom().toFixed(2)} pitch ${map.getPitch().toFixed(0)} bearing ${map.getBearing().toFixed(0)} pad ${map.getPadding().top.toFixed(0)} elev ${tf.elevation.toFixed(0)} far ${tf.farZ.toFixed(0)}`];
+      for (const id of ["base", "dem"]) {
+        const c = {};
+        map.style.tileManagers[id]._inViewTiles.getAllTiles().forEach((t) => (c[t.state] = (c[t.state] || 0) + 1));
+        parts.push(id + " " + JSON.stringify(c));
+      }
+      const rt = map.terrain.tileManager.getRenderableTiles();
+      const noRtt = rt.filter((t) => !t.rtt || !t.rtt.length).length;
+      const pool = map.painter.renderToTexture.pool._objects.length;
+      parts.push(`terrain tiles ${rt.length} [${rt.map((t) => t.tileID.canonical.z + "/" + t.tileID.canonical.x + "/" + t.tileID.canonical.y).join(" ")}] (without texture ${noRtt}), rtt pool ${pool}/30, loaded ${map.loaded()} tilesLoaded ${map.areTilesLoaded()}`);
+      return { state: parts.join(", ") };
+    } catch (e) { return { state: "state n/a: " + e.message }; }
+  }
+  function glError() {
+    try { const gl = map.painter.context.gl; return gl.getError(); } catch (e) { return "n/a"; }
+  }
+  function gpuInfo() {
+    try {
+      const gl = map.painter.context.gl;
+      const ext = gl.getExtension("WEBGL_debug_renderer_info");
+      const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+      return `${r}; webgl${gl instanceof WebGL2RenderingContext ? 2 : 1}; max texture ${gl.getParameter(gl.MAX_TEXTURE_SIZE)}; dpr ${window.devicePixelRatio}; canvas ${map.getCanvas().width}x${map.getCanvas().height}`;
+    } catch (e) { return "gpu n/a"; }
+  }
+  // number of (nearly) transparent samples in a small copy of the map image
+  const probe = document.createElement("canvas");
+  probe.width = 54; probe.height = 96;
+  const pg = probe.getContext("2d", { willReadFrequently: true });
+  let idleTimeouts = 0, holesLeft = 0;
+  // Missing map tiles show the background colour, which is the same as the
+  // haze at the top of the picture, so a gap far away blends in.
+  const BGCOLOR = "#cddce9";
+  // Diagnostics: transparent and background-coloured samples of the map image.
+  function holes() {
+    pg.clearRect(0, 0, 54, 96);
+    pg.drawImage(map.getCanvas(), 0, 0, 54, 96);
+    const d = pg.getImageData(0, 0, 54, 96).data;
+    let tr = 0, semi = 0, bg = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 20) tr++;
+      else if (d[i + 3] < 250) semi++;
+      else if (Math.abs(d[i] - 205) < 3 && Math.abs(d[i + 1] - 220) < 3 && Math.abs(d[i + 2] - 233) < 3) bg++;
+    }
+    return { tr, semi, bg };
+  }
+
+  function setCamera(cam) { map.jumpTo(cam); }
 
   async function drawFrame(f) {
     const st = frameState(f);
-    map.jumpTo(st.cam);
+    setCamera(st.cam);
     const p = at(st.s);
     const coords = tr.slice(0, p.i).map((q) => [q.lon, q.lat]);
     coords.push([p.lon, p.lat]);
     map.getSource("prog").setData({ type: "Feature", geometry: { type: "LineString", coordinates: coords.length > 1 ? coords : [coords[0], coords[0]] } });
     map.getSource("pos").setData({ type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] } });
+    const t0 = performance.now();
     await settle();
+    const t1 = performance.now();
     lastFrameInfo = { st, p };
     compose();
+    const t2 = performance.now();
+    perf.wait += t1 - t0; perf.compose += t2 - t1; perf.n++;
   }
+  const perf = { wait: 0, compose: 0, encode: 0, n: 0, log: false };
 
   // ---- 2D composition -------------------------------------------------------------------
   const out = document.createElement("canvas");
@@ -426,16 +519,20 @@ window.P2GVideo = function (ctx) {
     const r = Math.max(iw / img.width, ih / img.height), sw = iw / r, sh = ih / r; // cover crop
     g.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, 18, 18, iw, ih);
     g.restore();
+    // caption row: time, "+N" badge and camera icon share one centre line
+    const cy = ih + 18 + 33;
+    g.textBaseline = "middle";
     g.fillStyle = DARK; g.font = `700 33px ${FONT}`; g.textAlign = "left";
-    g.fillText(label, 24, ih + 18 + 46);
+    g.fillText(label, 24, cy + 1);
     if (extra > 0) {
       const txt = "+" + extra;
       g.font = `700 27px ${FONT}`;
-      const w = g.measureText(txt).width + 28;
-      roundRect(cw - 24 - 34 - 14 - w, ih + 18 + 17, w, 40, 20); g.fillStyle = "#eef0ee"; g.fill();
-      g.fillStyle = "#5c625e"; g.textAlign = "center"; g.fillText(txt, cw - 24 - 34 - 14 - w / 2, ih + 18 + 47);
+      const w = g.measureText(txt).width + 28, x = cw - 24 - 34 - 14 - w;
+      roundRect(x, cy - 20, w, 40, 20); g.fillStyle = "#eef0ee"; g.fill();
+      g.fillStyle = "#5c625e"; g.textAlign = "center"; g.fillText(txt, x + w / 2, cy + 1);
     }
-    cameraIcon(cw - 24 - 34, ih + 18 + 18, 1.4, "#8a8f8b");
+    g.textBaseline = "alphabetic";
+    cameraIcon(cw - 24 - 34, cy - 10.5 * 1.4, 1.4, "#8a8f8b");
     g.restore();
   }
   function drawStop(stop, u) {
@@ -487,7 +584,16 @@ window.P2GVideo = function (ctx) {
     const { st, p } = lastFrameInfo;
     const txt = overlayText();
     g.clearRect(0, 0, W, H);
+    // sky behind the map (the map canvas is transparent above the horizon)
+    const sky = g.createLinearGradient(0, 0, 0, H * 0.45);
+    sky.addColorStop(0, "#6fa6dc"); sky.addColorStop(0.7, "#bcd6ee"); sky.addColorStop(1, "#e2edf5");
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
     g.drawImage(map.getCanvas(), 0, 0, W, H);
+    // light haze towards the top edge, like distance in the air; it also
+    // hides any ragged edge of far-away terrain
+    const haze = g.createLinearGradient(0, 0, 0, H * 0.2);
+    haze.addColorStop(0, "rgba(205,220,233,.7)"); haze.addColorStop(1, "rgba(205,220,233,0)");
+    g.fillStyle = haze; g.fillRect(0, 0, W, H * 0.2);
     // shading for readability
     let gr = g.createLinearGradient(0, 0, 0, H);
     gr.addColorStop(0, "rgba(0,0,0,.55)"); gr.addColorStop(0.22, "rgba(0,0,0,0)");
@@ -732,7 +838,10 @@ window.P2GVideo = function (ctx) {
     const path = await api("ChooseVideoFile", $("vidTitle").value);
     if (!path) return;
     cancel = false;
-    tileErrors = tilesMissing = 0;
+    tileErrors = tilesMissing = idleTimeouts = holesLeft = 0;
+    Object.assign(perf, { wait: 0, compose: 0, encode: 0, n: 0, log: true });
+    Object.assign(diag, { frames: 0, repaints: 0, logged: 0 });
+    api("LogVideo", "gpu: " + gpuInfo());
     setUI("rendering");
     const t0 = performance.now();
     try {
@@ -754,12 +863,14 @@ window.P2GVideo = function (ctx) {
         // a minimised window does not draw: wait until it is visible again
         while (document.hidden && !cancel) await new Promise((r) => setTimeout(r, 400));
         await drawFrame(f);
+        const te = performance.now();
         const vf = new VideoFrame(out, { timestamp: Math.round((f * 1e6) / FPS), duration: Math.round(1e6 / FPS) });
         const opts = { keyFrame: f % (FPS * 2) === 0 };
         if (cfg.bitrateMode === "quantizer") opts.avc = { quantizer: QP };
         enc.encode(vf, opts);
         vf.close();
         while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 5));
+        perf.encode += performance.now() - te;
         const pct = (f + 1) / total;
         const el = (performance.now() - t0) / 1000;
         const left = f > 10 ? Math.round((el / pct) * (1 - pct)) : null;
@@ -782,7 +893,7 @@ window.P2GVideo = function (ctx) {
       const err = await api("VideoFinish", path, total, (performance.now() - t0) / 1000);
       if (err) throw new Error(err);
       savedPath = path;
-      if (tileErrors) api("LogVideo", `${tileErrors} tile errors, ${tilesMissing} still missing`);
+      api("LogVideo", `${tileErrors} tile errors, ${tilesMissing} still missing, ${idleTimeouts} load timeouts, ${diag.frames} frames with gaps at idle (${diag.repaints} repaints), ${holesLeft} frames with gaps left; per frame: wait ${Math.round(perf.wait / perf.n)} ms, compose ${Math.round(perf.compose / perf.n)} ms, encode ${Math.round(perf.encode / perf.n)} ms`);
       setUI("done");
       setMsg(t("vSaved", { path }));
     } catch (e) {
@@ -824,7 +935,7 @@ window.P2GVideo = function (ctx) {
     await drawFrame(Math.round(plan.fIntro * 0.15));
   }
 
-  window.__p2gVideo = { drawFrame, loadPhotos, plan: () => plan, stats: () => ({ tileErrors, tilesMissing }) }; // for tests
+  window.__p2gVideo = { drawFrame, loadPhotos, compose, holes, perf, mapState, gpuInfo, map: () => map, plan: () => plan, stats: () => ({ tileErrors, tilesMissing }) }; // for tests
 
   // preview canvas
   $("vidPreview").appendChild(out);

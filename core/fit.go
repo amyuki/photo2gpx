@@ -73,18 +73,29 @@ type Result struct {
 	Warnings  []string // message codes, translated by the UI
 }
 
+// anchor is a photo position the track passes through at the photo's time.
+type anchor struct {
+	t        time.Time
+	s        float64 // route mode: distance along the route
+	lat, lon float64 // no-route mode
+	ele      float64
+	hasEle   bool
+}
+
 // Parameters of the matcher.
 const (
-	stepM      = 5.0
-	sigmaM     = 20.0
-	vmax       = 2.0  // m/s, max plausible walking speed between two photos
-	slackM     = 30.0 // extra distance allowed regardless of time
-	fwdCost    = 0.0005
-	backFree   = 15.0 // metres of free backward jitter
-	backCost   = 0.02 // per metre of real backtracking
-	snapOKM    = 60.0
-	outlierM   = 200.0
-	placeSlack = 15 * time.Minute
+	stepM        = 5.0
+	sigmaM       = 20.0
+	vmax         = 2.0  // m/s, max plausible walking speed between two photos
+	slackM       = 30.0 // extra distance allowed regardless of time
+	fwdCost      = 0.0005
+	backFree     = 15.0 // metres of free backward jitter
+	backCost     = 0.02 // per metre of real backtracking
+	snapOKM      = 60.0
+	outlierM     = 200.0
+	placeSlack   = 15 * time.Minute
+	defaultSpeed = 1.1 // m/s (about 4 km/h) when the photos give no speed
+	minSpeed     = 0.8 // m/s: the average between photos includes stops
 )
 
 // ---- route geometry -----------------------------------------------------------
@@ -331,13 +342,6 @@ func Compute(photos []*Photo, route *Route, ov map[string]Override, dir string) 
 	}
 	t0 := cand[0].Photo.Time
 
-	type anchor struct {
-		t        time.Time
-		s        float64 // route mode
-		lat, lon float64 // no-route mode
-		ele      float64
-		hasEle   bool
-	}
 	var anchors []anchor
 	var g *geom
 
@@ -492,6 +496,9 @@ func Compute(photos []*Photo, route *Route, ov map[string]Override, dir string) 
 			}
 		}
 	}
+	if g != nil {
+		extendToRouteEnds(res, g, anchors)
+	}
 	res.Start, res.End = res.Track[0].Time, res.Track[len(res.Track)-1].Time
 
 	// ---- place the remaining photos by time -----------------------------------
@@ -527,6 +534,50 @@ func Compute(photos []*Photo, route *Route, ov map[string]Override, dir string) 
 		}
 	}
 	return res
+}
+
+// extendToRouteEnds adds the parts of the reference route before the first
+// and after the last photo, so the track covers the whole reference route:
+// the photos fit times onto it, and trimming is left to a GPX editor. A part
+// is added only where the walk actually continued that way: not after the
+// last photo if the walker had turned back (it ends behind the farthest
+// point reached), and likewise at the start. Times on the added parts are
+// estimated from the average speed between the photos.
+func extendToRouteEnds(res *Result, g *geom, anchors []anchor) {
+	const tol = 30.0 // metres
+	first, last := anchors[0], anchors[len(anchors)-1]
+	smin, smax := first.s, first.s
+	for _, a := range anchors {
+		smin, smax = math.Min(smin, a.s), math.Max(smax, a.s)
+	}
+	v := defaultSpeed
+	if span := last.t.Sub(first.t).Seconds(); span > 60 && res.DistM > 0 {
+		v = math.Min(math.Max(res.DistM/span, minSpeed), vmax)
+	}
+	secs := func(m float64) time.Duration { return time.Duration(m / v * float64(time.Second)) }
+	at := func(c float64, t time.Time) TrackPt {
+		la, lo, el := g.at(c)
+		return TrackPt{la, lo, el, g.hasEle, t}
+	}
+	if s1 := first.s; s1 > 1 && s1 <= smin+tol {
+		pre := []TrackPt{at(0, first.t.Add(-secs(s1)))}
+		for _, c := range g.cum {
+			if c > 0 && c < s1-1 {
+				pre = append(pre, at(c, first.t.Add(-secs(s1-c))))
+			}
+		}
+		res.Track = append(pre, res.Track...)
+		res.DistM += s1
+	}
+	if s2 := last.s; g.L-s2 > 1 && s2 >= smax-tol {
+		for _, c := range g.cum {
+			if c > s2+1 && c < g.L {
+				res.Track = append(res.Track, at(c, last.t.Add(secs(c-s2))))
+			}
+		}
+		res.Track = append(res.Track, at(g.L, last.t.Add(secs(g.L-s2))))
+		res.DistM += g.L - s2
+	}
 }
 
 // RouteLatLon returns the reference route as [lat, lon] pairs (for display).
