@@ -4,7 +4,7 @@
 [![Release build](https://github.com/amyuki/photo2gpx/actions/workflows/release.yml/badge.svg)](../../actions/workflows/release.yml)
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
 
-Rebuild a GPX track from your photos: reads GPS and capture time, filters bad positions, snaps to a reference route, and lets you check it on a map before saving. Windows & macOS.
+Rebuild a GPX track from your photos: reads GPS and capture time, filters bad positions, snaps to a reference route, and lets you check it on a map before saving. Turn the track into a 3D fly-over video to share. Windows & macOS.
 
 ![Photo2GPX: drop photos, check the track on the map, save as GPX](docs/demo.gif)
 
